@@ -1,0 +1,463 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[italian]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+
+\geometry{margin=2.5cm}
+\setlength{\headheight}{14pt}
+
+% Colori per il codice
+\definecolor{codegreen}{rgb}{0.25,0.49,0.48}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.97,0.97,0.97}
+
+\lstdefinestyle{python}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{codepurple},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codegreen},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    numbers=left,
+    numbersep=5pt,
+    frame=single,
+    language=Python
+}
+
+\lstset{style=python}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Lara is Hiring}
+\fancyhead[R]{Tecnologie del Linguaggio Naturale}
+\fancyfoot[C]{\thepage}
+
+\title{\textbf{Lara is Hiring}\\[0.5em]\large Sistema di Dialogo Task-Based\\Tecnologie del Linguaggio Naturale}
+\author{Progetto A.A. 2024/2025}
+\date{}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%==============================================================================
+\section{Introduzione}
+%==============================================================================
+
+\subsection{Obiettivo del Progetto}
+Il progetto implementa un \textbf{Sistema di Dialogo Task-Based} in cui il personaggio di Lara Croft conduce un colloquio di lavoro. L'utente deve dimostrare la propria conoscenza sulla storia dell'archeologa rispondendo a domande di diverso tipo.
+
+\subsection{Tecnologie Utilizzate}
+\begin{itemize}
+    \item \textbf{Python 3} -- Linguaggio di programmazione
+    \item \textbf{SpaCy} -- Natural Language Understanding (NLU)
+    \item \textbf{SimpleNLG} -- Natural Language Generation (NLG)
+    \item \textbf{NLTK} -- Parser CFG (bonus)
+    \item \textbf{SpeechRecognition + pyttsx3} -- Speech I/O (bonus)
+\end{itemize}
+
+\subsection{Struttura del Sistema}
+Il sistema è composto da 7 moduli Python:
+
+\begin{center}
+\texttt{main.py} (Orchestratore)\\[0.3em]
+$\downarrow$ \hspace{3cm} $\downarrow$\\[0.3em]
+\texttt{dialogue\_manager.py} \hspace{1cm} \texttt{nlg.py}\\
+(Frame-Based DM) \hspace{1.5cm} (SimpleNLG)\\[0.3em]
+$\downarrow$ \hspace{3cm} $\downarrow$\\[0.3em]
+\texttt{nlu.py} \hspace{2cm} \texttt{knowledge\_base.py}\\
+(SpaCy NLU) \hspace{1.5cm} (62+ Fatti)\\[0.5em]
+\textit{[BONUS]} \texttt{speech.py} (TTS+ASR) --- \texttt{cfg\_parser.py} (NLTK CFG)
+\end{center}
+
+%==============================================================================
+\section{Knowledge Base}
+%==============================================================================
+
+La Knowledge Base contiene \textbf{62+ fatti} su Lara Croft, organizzati in categorie tematiche.
+
+\subsection{Struttura di un Fatto}
+\begin{lstlisting}
+"birth_year": {
+    "value": 1968,              # Valore corretto
+    "question_type": "factual", # Tipo: factual/yes_no/multi_answer
+    "alternatives": [1965, 1970],  # Alternative errate
+    "asked": False              # Flag: gia chiesta?
+}
+\end{lstlisting}
+
+\subsection{Categorie di Fatti}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Categoria} & \textbf{Esempi} & \textbf{N.} \\
+\midrule
+Biografia & birth\_year, nationality, blood\_type & 6 \\
+Famiglia & father\_name, butler\_name, parents\_fate & 4 \\
+Educazione & boarding\_school, finishing\_school & 3 \\
+Fisico & height\_cm, eye\_color, hair\_color & 3 \\
+Residenza & mansion\_location, mansion\_has\_pool & 4 \\
+Abilità & weapon\_preference, martial\_arts & 4 \\
+Tomb Raider I-VI & tr1\_artifact, tr2\_villain, ... & 25 \\
+Multi-Answer & lara\_skills, languages\_spoken, ... & 7 \\
+Eventi/Trivia & plane\_crash\_year, favorite\_drink & 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Tipi di Domanda}
+Il sistema supporta \textbf{4 tipi di domanda}:
+
+\begin{enumerate}
+    \item \textbf{Factual} -- Domanda aperta (es. ``When was I born?'')
+    \item \textbf{Proposal} -- Proposta vera/falsa (es. ``Was I born in 1968?'')
+    \item \textbf{List} -- Scelta multipla A/B/C
+    \item \textbf{Multi-Answer} -- L'utente elenca più elementi
+\end{enumerate}
+
+%==============================================================================
+\section{Natural Language Understanding (NLU)}
+%==============================================================================
+
+Il modulo \texttt{nlu.py} analizza le risposte dell'utente usando \textbf{SpaCy}.
+
+\subsection{Pipeline di Analisi}
+\begin{center}
+\texttt{Input} $\rightarrow$ \texttt{Normalizzazione} $\rightarrow$ \texttt{SpaCy NLP} $\rightarrow$ \texttt{Pattern Match} $\rightarrow$ \texttt{True/False}
+\end{center}
+
+\subsection{Analisi Yes/No}
+Per le risposte sì/no, il sistema cerca pattern affermativi e negativi:
+
+\begin{lstlisting}
+AFFIRM = ["yes", "yeah", "correct", "right", "true", 
+          "absolutely", "of course", "i think so"]
+NEGATE = ["no", "nope", "wrong", "false", "never", 
+          "i don't think", "not really"]
+\end{lstlisting}
+
+\subsection{Analisi Fattuale}
+Per le risposte fattuali, il sistema usa:
+\begin{itemize}
+    \item \textbf{Match diretto} -- Il valore è contenuto nella risposta
+    \item \textbf{Match parziale} -- Almeno N-1 parole corrispondono
+    \item \textbf{Estrazione numeri} -- Regex per valori numerici
+    \item \textbf{Named Entity Recognition} -- SpaCy identifica entità
+\end{itemize}
+
+\subsection{Normalizzazione Speech}
+Per gestire varianti da speech recognition:
+\begin{lstlisting}
+NORM = {
+    "speed boat": "speedboat",
+    "ab neg": "ab negative",
+    "martial art": "martial arts"
+}
+\end{lstlisting}
+
+%==============================================================================
+\section{Natural Language Generation (NLG)}
+%==============================================================================
+
+Il modulo \texttt{nlg.py} genera le domande \textbf{dinamicamente} usando \textbf{SimpleNLG}.
+
+\subsection{Generazione Dinamica}
+Invece di template statici, ogni fatto ha una \textbf{configurazione dichiarativa}:
+
+\begin{lstlisting}
+FACT_CONFIG = {
+    "birth_year": {
+        "wh": "when",        # Tipo WH
+        "verb": "be",        # Verbo
+        "subject": "I",      # Soggetto
+        "complement": "born", # Complemento
+        "tense": "past"      # Tempo verbale
+    }
+}
+\end{lstlisting}
+
+\subsection{Tipi di Domande Generate}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+\textbf{Tipo WH} & \textbf{Esempio Generato} \\
+\midrule
+when & ``When was I born?'' \\
+where & ``Where is my mansion located?'' \\
+what & ``What is my blood type?'' \\
+who & ``Who was the villain in Tomb Raider I?'' \\
+how & ``How did my parents die?'' \\
+yes/no & ``Does my mansion have a swimming pool?'' \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Generazione Feedback}
+Il feedback è generato con SimpleNLG:
+\begin{lstlisting}
+def genera_feedback_ok():
+    c = factory.createClause()
+    c.setSubject("that")
+    c.setVerb("be")
+    c.setComplement("correct")
+    return realiser.realiseSentence(c)
+    # Output: "That is correct."
+\end{lstlisting}
+
+%==============================================================================
+\section{Dialogue Manager}
+%==============================================================================
+
+Il modulo \texttt{dialogue\_manager.py} implementa un approccio \textbf{Frame-Based}.
+
+\subsection{Struttura del Frame}
+Il frame rappresenta il \textbf{Common Ground} tra sistema e utente:
+
+\begin{lstlisting}
+frame = {
+    "corrette": 0,    # Risposte corrette
+    "totali": 0,      # Domande poste
+    "storico": []     # Cronologia interazione
+}
+\end{lstlisting}
+
+\subsection{Flusso di Selezione Domande}
+\begin{enumerate}
+    \item Seleziona un fatto non ancora chiesto
+    \item Se posizione = 3 o 6 $\rightarrow$ Forza tipo \texttt{multi\_answer}
+    \item Altrimenti $\rightarrow$ Seleziona tipo casuale (factual/proposal/list)
+    \item Genera domanda con NLG
+\end{enumerate}
+
+\subsection{Valutazione Risposte}
+\begin{lstlisting}
+def valuta_fattuale(chiave, risposta):
+    fatto = LARA_FACTS[chiave]
+    return analizza_risposta(risposta, 
+                            fatto["question_type"], 
+                            fatto["value"])
+\end{lstlisting}
+
+%==============================================================================
+\section{Flusso Completo del Dialogo}
+%==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Reset Frame} -- Inizializza common ground
+    \item \textbf{NLG: Genera saluto} -- ``I am Lara Croft...''
+    \item \textbf{DM: Seleziona domanda} -- Sceglie fatto e tipo
+    \item \textbf{NLG: Genera domanda} -- SimpleNLG crea la frase
+    \item \textbf{Input utente} -- Testo o speech
+    \item \textbf{NLU: Analizza risposta} -- SpaCy valuta correttezza
+    \item \textbf{DM: Registra nel frame} -- Aggiorna common ground
+    \item \textbf{NLG: Genera feedback} -- ``That is correct!'' o ``Wrong...''
+    \item \textbf{Ripeti} passi 3-8 per 8 domande
+    \item \textbf{NLG: Conclusione} -- ``You are hired!'' o ``You failed...''
+\end{enumerate}
+
+%==============================================================================
+\section{Esempio di Sessione}
+%==============================================================================
+
+\begin{verbatim}
+==================================================
+    LARA IS HIRING - Dialogue System
+==================================================
+
+Lara: I am Lara Croft. I need a new assistant. 
+      I will test your knowledge. Let us begin.
+
+--- Question 1/8 ---
+Lara: When was I born?
+You: 1968
+Lara: That is correct. Impressive!
+
+--- Question 2/8 ---
+Lara: Was I born in Manchester?
+You: no
+Lara: That is correct. Well done.
+
+--- Question 3/8 ---
+Lara: What are my main skills? (Name at least 3)
+You: climbing, shooting, swimming
+Lara: You named 3 correctly. Excellent!
+
+--- Question 4/8 ---
+Lara: What is my blood type? A) O positive, B) AB negative
+You: B
+Lara: That is correct. You know your history.
+
+...
+
+==================================================
+Lara: Score: 6/8 (75%). You are hired. Welcome!
+HIRED!
+\end{verbatim}
+
+%==============================================================================
+\section{Bonus Track}
+%==============================================================================
+
+\subsection{Speech Recognition e Text-to-Speech}
+Il modulo \texttt{speech.py} aggiunge interazione vocale:
+
+\begin{lstlisting}
+def parla(testo):
+    tts.say(testo)
+    tts.runAndWait()
+
+def ascolta():
+    with sr.Microphone() as source:
+        audio = recognizer.listen(source)
+    return recognizer.recognize_google(audio)
+\end{lstlisting}
+
+\textbf{Voce}: Karen (Australian English) per una pronuncia inglese femminile.
+
+\subsection{Parser CFG con NLTK}
+Il modulo \texttt{cfg\_parser.py} implementa un approccio alternativo all'NLU:
+
+\begin{lstlisting}
+GRAMMAR = CFG.fromstring("""
+    S -> AFFIRMATIVE | NEGATIVE | YEAR | NAME
+    AFFIRMATIVE -> 'yes' | 'correct' | 'true'
+    NEGATIVE -> 'no' | 'wrong' | 'false'
+    YEAR -> NUM
+    NUM -> '1968' | '1996' | '1984'
+""")
+\end{lstlisting}
+
+\subsection{Modalità di Esecuzione}
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Comando} & \textbf{Descrizione} \\
+\midrule
+\texttt{python main.py} & Modalità standard (testo) \\
+\texttt{python main.py --speech} & Con voce (TTS + ASR) \\
+\texttt{python main.py --cfg} & Parser CFG invece di SpaCy \\
+\texttt{python main.py --hint} & Mostra risposte corrette \\
+\texttt{python main.py --help} & Aiuto \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Analisi degli Errori}
+%==============================================================================
+
+\subsection{Errori Comuni NLU}
+\begin{itemize}
+    \item \textbf{Varianti lessicali}: ``speed boat'' vs ``speedboat'' $\rightarrow$ Risolto con normalizzazione
+    \item \textbf{Risposte ambigue}: ``I think so'' $\rightarrow$ Aggiunto ai pattern affermativi
+    \item \textbf{Doppie negazioni}: ``it's not wrong'' $\rightarrow$ Gestione specifica
+\end{itemize}
+
+\subsection{Errori Speech Recognition}
+\begin{itemize}
+    \item \textbf{Nomi propri}: ``Winston'' $\rightarrow$ ``when stand''
+    \item \textbf{Numeri}: ``1968'' $\rightarrow$ ``nineteen sixty eight''
+    \item \textbf{Timeout}: Fallback automatico su input testuale
+\end{itemize}
+
+\subsection{Fenomeni Linguistici Gestiti}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Fenomeno} & \textbf{Supportato} & \textbf{Note} \\
+\midrule
+Risposte Yes/No & \checkmark & Pattern multipli \\
+Risposte fattuali & \checkmark & Match diretto/parziale \\
+Named Entities & \checkmark & SpaCy NER \\
+Numeri & \checkmark & Regex \\
+Liste & \checkmark & Multi-answer \\
+Correzioni & -- & Non implementato \\
+Contesto multi-turno & -- & Ogni domanda indipendente \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Installazione e Esecuzione}
+%==============================================================================
+
+\subsection{Dipendenze}
+\begin{lstlisting}[language=bash]
+pip install spacy simplenlg
+python -m spacy download en_core_web_sm
+
+# Per bonus speech:
+pip install SpeechRecognition pyttsx3 pyaudio
+
+# Per bonus CFG:
+pip install nltk
+\end{lstlisting}
+
+\subsection{Esecuzione}
+\begin{lstlisting}[language=bash]
+cd lara_2026
+python main.py           # Standard
+python main.py --speech  # Con voce
+python main.py --hint    # Con suggerimenti
+\end{lstlisting}
+
+%==============================================================================
+\section{Conclusioni}
+%==============================================================================
+
+Il progetto implementa un sistema di dialogo completo con:
+
+\begin{itemize}
+    \item \textbf{NLU robusto} con SpaCy e normalizzazione per speech
+    \item \textbf{NLG dinamico} con SimpleNLG (non template statici)
+    \item \textbf{Frame-based DM} con common ground e storico
+    \item \textbf{4 tipi di domanda}: factual, proposal, list, multi-answer
+    \item \textbf{Bonus}: Speech I/O e parser CFG alternativo
+\end{itemize}
+
+\subsection{Possibili Miglioramenti}
+\begin{itemize}
+    \item Gestione correzioni utente (``I meant...'')
+    \item Contesto multi-turno (riferimenti anaforici)
+    \item Domande di follow-up basate su risposte precedenti
+    \item Difficoltà adattiva basata su performance
+\end{itemize}
+
+%==============================================================================
+\section{Struttura File}
+%==============================================================================
+
+\begin{verbatim}
+lara_2026/
+|-- main.py              # Entry point
+|-- dialogue_manager.py  # Frame-based DM
+|-- nlu.py               # SpaCy NLU
+|-- nlg.py               # SimpleNLG
+|-- knowledge_base.py    # 62+ fatti
+|-- speech.py            # [BONUS] TTS+ASR
+|-- cfg_parser.py        # [BONUS] NLTK CFG
+|-- requirements.txt     # Dipendenze
++-- relazione.tex        # Questa relazione
+\end{verbatim}
+
+\textbf{Totale}: $\sim$595 righe di codice Python.
+
+\end{document}
